@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import socket
 import struct
 import traceback
 from collections import deque
@@ -48,6 +49,10 @@ if not IMPRESSORA_CAMINHO.startswith("/"):
 IMPRESSORA_USAR_HTTPS = env_bool("IMPRESSORA_USAR_HTTPS", False)
 IPP_VERIFICAR_SSL = env_bool("IPP_VERIFICAR_SSL", True)
 
+SNMP_ATIVO = env_bool("SNMP_ATIVO", True)
+SNMP_PORTA = para_int(os.getenv("SNMP_PORTA", "161"), 161)
+SNMP_COMMUNITY = os.getenv("SNMP_COMMUNITY", "public").strip() or "public"
+
 EXPOR_ENDERECO_IMPRESSORA = env_bool("EXPOR_ENDERECO_IMPRESSORA", False)
 DEBUG_MODE = env_bool("DEBUG_MODE", False)
 
@@ -62,6 +67,8 @@ IPP_HTTP_URL = f"{ESQUEMA_HTTP}://{IMPRESSORA_IP}:{IMPRESSORA_PORTA}{IMPRESSORA_
 IPP_PRINTER_URI = f"ipp://{IMPRESSORA_IP}:{IMPRESSORA_PORTA}{IMPRESSORA_CAMINHO}"
 IDENTIFICADOR_PUBLICO = IPP_HTTP_URL if EXPOR_ENDERECO_IMPRESSORA else "Impressora de Rede"
 
+OID_CONTADOR_PAGINAS = b"\x2b\x06\x01\x02\x01\x2b\x0a\x02\x01\x04\x01\x01"
+
 JOB_STATES = {
     3: "pending",
     4: "pending-held",
@@ -73,6 +80,55 @@ JOB_STATES = {
 }
 
 historico: deque[dict] = deque(maxlen=MAX_REGISTROS)
+estado_impressora = {
+    "contador_fisico_total": None,
+}
+
+
+def _consultar_snmp_sync() -> int | None:
+    comm_bytes = SNMP_COMMUNITY.encode("ascii", errors="ignore")
+    varbind = (
+        b"\x30"
+        + bytes([len(OID_CONTADOR_PAGINAS) + 4])
+        + b"\x06"
+        + bytes([len(OID_CONTADOR_PAGINAS)])
+        + OID_CONTADOR_PAGINAS
+        + b"\x05\x00"
+    )
+    varbind_list = b"\x30" + bytes([len(varbind)]) + varbind
+    pdu_body = b"\x02\x01\x01\x02\x01\x00\x02\x01\x00" + varbind_list
+    pdu = b"\xa0" + bytes([len(pdu_body)]) + pdu_body
+    msg_body = b"\x02\x01\x00\x04" + bytes([len(comm_bytes)]) + comm_bytes + pdu
+    pkt = b"\x30" + bytes([len(msg_body)]) + msg_body
+
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.settimeout(2.5)
+            s.sendto(pkt, (IMPRESSORA_IP, SNMP_PORTA))
+            resp, _ = s.recvfrom(1024)
+    except OSError:
+        return None
+
+    idx = resp.find(OID_CONTADOR_PAGINAS)
+    if idx == -1:
+        return None
+
+    val_pos = idx + len(OID_CONTADOR_PAGINAS)
+    # 0x02 = INTEGER, 0x41 = Counter32, 0x42 = Gauge32, 0x46 = Counter64
+    if val_pos + 2 > len(resp) or resp[val_pos] not in (0x02, 0x41, 0x42, 0x46):
+        return None
+
+    val_len = resp[val_pos + 1]
+    if val_pos + 2 + val_len > len(resp):
+        return None
+
+    return int.from_bytes(resp[val_pos + 2 : val_pos + 2 + val_len], "big", signed=False)
+
+
+async def consultar_contador_snmp() -> int | None:
+    if not SNMP_ATIVO:
+        return None
+    return await asyncio.to_thread(_consultar_snmp_sync)
 
 
 def montar_ipp_get_jobs(which_jobs: str = "completed") -> bytes:
@@ -94,32 +150,14 @@ def montar_ipp_get_jobs(which_jobs: str = "completed") -> bytes:
     )
 
 
-def montar_ipp_get_printer_attributes() -> bytes:
-    def attr(tag: int, nome: str, valor: str) -> bytes:
-        n, v = nome.encode("utf-8"), valor.encode("utf-8")
-        return struct.pack(">BH", tag, len(n)) + n + struct.pack(">H", len(v)) + v
-
-    return (
-        b"\x01\x01"
-        b"\x00\x0b"
-        b"\x00\x00\x00\x02"
-        b"\x01"
-        + attr(0x47, "attributes-charset", "utf-8")
-        + attr(0x48, "attributes-natural-language", "en")
-        + attr(0x45, "printer-uri", IPP_PRINTER_URI)
-        + attr(0x44, "requested-attributes", "all")
-        + b"\x03"
-    )
-
-
-def parse_ipp_grupos(data: bytes, target_tag: int = 0x02) -> tuple[int, list[dict]]:
+def parse_ipp_jobs(data: bytes) -> tuple[int, list[dict]]:
     if len(data) < 8:
         return -1, []
 
     status_code = struct.unpack_from(">H", data, 2)[0]
     pos = 8
-    grupos = []
-    current_group = None
+    jobs = []
+    current_job = None
     last_name = None
     collection_depth = 0
 
@@ -131,11 +169,11 @@ def parse_ipp_grupos(data: bytes, target_tag: int = 0x02) -> tuple[int, list[dic
             break
 
         if tag < 0x10:
-            if tag == target_tag:
-                current_group = {}
-                grupos.append(current_group)
+            if tag == 0x02:
+                current_job = {}
+                jobs.append(current_job)
             else:
-                current_group = None
+                current_job = None
             last_name = None
             collection_depth = 0
             continue
@@ -164,7 +202,7 @@ def parse_ipp_grupos(data: bytes, target_tag: int = 0x02) -> tuple[int, list[dic
             collection_depth = max(0, collection_depth - 1)
             continue
 
-        if current_group is None or collection_depth > 0 or not last_name:
+        if current_job is None or collection_depth > 0 or not last_name:
             continue
 
         if tag in (0x21, 0x23) and val_len == 4:
@@ -184,10 +222,10 @@ def parse_ipp_grupos(data: bytes, target_tag: int = 0x02) -> tuple[int, list[dic
         else:
             continue
 
-        if last_name not in current_group:
-            current_group[last_name] = val
+        if last_name not in current_job:
+            current_job[last_name] = val
 
-    return status_code, grupos
+    return status_code, jobs
 
 
 def normalizar_job(raw: dict) -> dict:
@@ -206,8 +244,9 @@ def normalizar_job(raw: dict) -> dict:
 
     return {
         "id_trabalho": str(raw.get("job-id", "")),
-        "documento": str(raw.get("job-name", "")),
-        "usuario": str(raw.get("job-originating-user-name", "")),
+        "protocolo": "IPP",
+        "documento": str(raw.get("job-name", "")) or "Documento sem título",
+        "usuario": str(raw.get("job-originating-user-name", "")) or "Usuário IPP",
         "status": JOB_STATES.get(state_code, str(state_code or "")),
         "paginas_impressas": para_int(folhas),
         "impressoes_totais": para_int(impressoes),
@@ -265,40 +304,21 @@ async def consultar_ipp(
         },
     )
     response.raise_for_status()
-    status_code, raw_jobs = parse_ipp_grupos(response.content, target_tag=0x02)
+    status_code, raw_jobs = parse_ipp_jobs(response.content)
     return status_code, [normalizar_job(j) for j in raw_jobs]
-
-
-async def consultar_contador_paginas(client: httpx.AsyncClient) -> tuple[int, dict]:
-    payload = montar_ipp_get_printer_attributes()
-    response = await client.post(
-        IPP_HTTP_URL,
-        content=payload,
-        headers={
-            "Content-Type": "application/ipp",
-            "Connection": "close",
-        },
-    )
-    response.raise_for_status()
-    _, grupos = parse_ipp_grupos(response.content, target_tag=0x04)
-    attrs = grupos[0] if grupos else {}
-    total = para_int(
-        attrs.get("printer-impressions-completed")
-        or attrs.get("printer-media-sheets-completed")
-        or 0
-    )
-    return total, attrs
 
 
 async def coletor_impressoes():
     impressora_online: bool | None = None
-    ultimo_contador_paginas: int | None = None
+    ultimo_contador_snmp: int | None = None
+    paginas_pendentes_snmp = 0
+    ciclos_espera_ipp = 0
 
     async with httpx.AsyncClient(timeout=5.0, verify=IPP_VERIFICAR_SSL) as client:
         while True:
             try:
+                contador_atual = await consultar_contador_snmp()
                 _, jobs = await consultar_ipp(client, which_jobs="completed")
-                total_paginas_motor, _ = await consultar_contador_paginas(client)
 
                 if impressora_online is False:
                     print("[OK] Conexão com a impressora restabelecida.")
@@ -330,37 +350,51 @@ async def coletor_impressoes():
                         impressoes_novos_ipp += job.get("impressoes_totais", 0)
                         mudou = True
                         print(
-                            f"[NOVO IPP] #{job['id_trabalho']} | {job['documento']} "
+                            f"[IPP] #{job['id_trabalho']} | {job['documento']} "
                             f"({job['paginas_impressas']} fls)"
                         )
 
-                if total_paginas_motor > 0:
-                    if ultimo_contador_paginas is None:
-                        ultimo_contador_paginas = total_paginas_motor
-                    elif total_paginas_motor > ultimo_contador_paginas:
-                        delta = total_paginas_motor - ultimo_contador_paginas
-                        sobra = delta - impressoes_novos_ipp
+                if contador_atual is not None and contador_atual > 0:
+                    estado_impressora["contador_fisico_total"] = contador_atual
+                    if ultimo_contador_snmp is None:
+                        ultimo_contador_snmp = contador_atual
+                        print(f"[SNMP] Contador físico inicial: {contador_atual} páginas.")
+                    elif contador_atual > ultimo_contador_snmp:
+                        paginas_pendentes_snmp += contador_atual - ultimo_contador_snmp
+                        ultimo_contador_snmp = contador_atual
 
-                        if sobra > 0:
-                            _, fila_ativa = await consultar_ipp(client, which_jobs="not-completed")
-                            if len(fila_ativa) == 0:
-                                registro_raw = {
-                                    "id_trabalho": f"raw-{total_paginas_motor}",
-                                    "documento": "Impressão via Porta TCP/9100 (sem metadados IPP)",
-                                    "usuario": "Estação (RAW / IP:Porta)",
-                                    "status": "completed",
-                                    "paginas_impressas": sobra,
-                                    "impressoes_totais": sobra,
-                                    "tamanho_kb": 0,
-                                    "tempo_conclusao": 0,
-                                    "registrado_em": datetime.now().isoformat(timespec="seconds"),
-                                }
-                                historico.append(registro_raw)
-                                mudou = True
-                                ultimo_contador_paginas = total_paginas_motor
-                                print(f"[NOVO RAW] Impressão não-IPP detectada ({sobra} pág.)")
-                        else:
-                            ultimo_contador_paginas = total_paginas_motor
+                if impressoes_novos_ipp > 0:
+                    paginas_pendentes_snmp = max(0, paginas_pendentes_snmp - impressoes_novos_ipp)
+                    if paginas_pendentes_snmp == 0:
+                        ciclos_espera_ipp = 0
+
+                if paginas_pendentes_snmp > 0:
+                    _, fila_ativa = await consultar_ipp(client, which_jobs="not-completed")
+                    if len(fila_ativa) > 0:
+                        ciclos_espera_ipp = 0
+                    else:
+                        ciclos_espera_ipp += 1
+                        if ciclos_espera_ipp >= 2:
+                            registro_tcp = {
+                                "id_trabalho": f"TCP-{ultimo_contador_snmp}",
+                                "protocolo": "TCP/9100",
+                                "documento": "Impressão direta (título oculto pelo TCP/9100)",
+                                "usuario": "Estação via IP:Porta (não identificado)",
+                                "status": "completed",
+                                "paginas_impressas": paginas_pendentes_snmp,
+                                "impressoes_totais": paginas_pendentes_snmp,
+                                "tamanho_kb": 0,
+                                "tempo_conclusao": 0,
+                                "registrado_em": datetime.now().isoformat(timespec="seconds"),
+                            }
+                            historico.append(registro_tcp)
+                            mudou = True
+                            print(
+                                f"[TCP/9100] #{registro_tcp['id_trabalho']} | "
+                                f"Impressão direta registrada ({paginas_pendentes_snmp} pág.)"
+                            )
+                            paginas_pendentes_snmp = 0
+                            ciclos_espera_ipp = 0
 
                 if mudou:
                     salvar_arquivo()
@@ -403,8 +437,24 @@ def pagina_inicial():
 @app.get("/historico-rede")
 def obter_historico(limite: int = Query(default=10, ge=1, le=MAX_REGISTROS)):
     trabalhos = list(reversed(historico))[:limite]
+    paginas_ipp = sum(
+        para_int(t.get("paginas_impressas"))
+        for t in historico
+        if t.get("protocolo", "IPP") == "IPP"
+    )
+    paginas_tcp = sum(
+        para_int(t.get("paginas_impressas"))
+        for t in historico
+        if t.get("protocolo") == "TCP/9100"
+    )
     return {
         "impressora": IDENTIFICADOR_PUBLICO,
+        "contador_fisico_total": estado_impressora["contador_fisico_total"],
+        "resumo": {
+            "registros_armazenados": len(historico),
+            "paginas_ipp": paginas_ipp,
+            "paginas_tcp_9100": paginas_tcp,
+        },
         "quantidade": len(trabalhos),
         "trabalhos": trabalhos,
     }
@@ -447,20 +497,15 @@ if DEBUG_MODE:
     @app.get("/debug-ipp")
     async def debug_ipp():
         try:
+            contador_snmp = await consultar_contador_snmp()
             async with httpx.AsyncClient(timeout=5.0, verify=IPP_VERIFICAR_SSL) as client:
                 status_ipp, jobs = await consultar_ipp(client, which_jobs="completed")
-                contador_paginas, attrs_impressora = await consultar_contador_paginas(client)
             return {
                 "online": True,
                 "ipp_status": hex(status_ipp),
-                "contador_paginas_motor": contador_paginas,
+                "contador_paginas_snmp": contador_snmp,
                 "quantidade_jobs_ipp": len(jobs),
                 "jobs_ipp": jobs[:5],
-                "atributos_contador": {
-                    k: v
-                    for k, v in attrs_impressora.items()
-                    if any(t in k for t in ("impression", "sheet", "page", "count", "state"))
-                },
             }
         except httpx.HTTPError as e:
             return {

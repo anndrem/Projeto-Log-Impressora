@@ -3,340 +3,650 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Monitor de Impressões</title>
+  <title>Monitor de Impressão — Rede Local</title>
   <style>
     :root {
       --bg: #f4f6f9;
-      --card: #ffffff;
-      --text: #1f2937;
-      --muted: #6b7280;
-      --border: #e5e7eb;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
       --primary: #2563eb;
-      --primary-hover: #1d4ed8;
-      --green-bg: #dcfce7;
-      --green-text: #166534;
-      --amber-bg: #fef3c7;
-      --amber-text: #92400e;
-      --red-bg: #fee2e2;
-      --red-text: #991b1b;
+      --ipp-bg: #dbeafe;
+      --ipp-text: #1d4ed8;
+      --ipp-border: #93c5fd;
+      --tcp-bg: #fef3c7;
+      --tcp-text: #b45309;
+      --tcp-border: #fcd34d;
+      --ok-bg: #dcfce7;
+      --ok-text: #15803d;
+      --err-bg: #fee2e2;
+      --err-text: #b91c1c;
+      --radius: 10px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 24px;
+      line-height: 1.5;
+      padding: 24px 16px 48px;
     }
 
-    .container { max-width: 1100px; margin: 0 auto; }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
 
     header {
       display: flex;
       flex-wrap: wrap;
-      justify-content: space-between;
       align-items: center;
+      justify-content: space-between;
       gap: 12px;
       margin-bottom: 20px;
     }
 
-    h1 { font-size: 1.4rem; font-weight: 700; }
+    .title-group h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
 
-    .subtitle {
+    .title-group p {
+      font-size: 0.875rem;
+      color: var(--text-muted);
+    }
+
+    .header-actions {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: 0.875rem;
-      color: var(--muted);
-      margin-top: 4px;
+      gap: 10px;
     }
 
     .status-pill {
-      display: inline-block;
-      padding: 2px 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
       border-radius: 999px;
-      font-size: 0.75rem;
+      font-size: 0.82rem;
       font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
     }
 
-    .status-online { background: var(--green-bg); color: var(--green-text); }
-    .status-offline { background: var(--red-bg); color: var(--red-text); }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
 
-    .actions { display: flex; align-items: center; gap: 10px; }
+    .status-pill.online {
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      border-color: #86efac;
+    }
+
+    .status-pill.online .status-dot {
+      background: #16a34a;
+    }
+
+    .status-pill.offline {
+      background: var(--err-bg);
+      color: var(--err-text);
+      border-color: #fca5a5;
+    }
+
+    .status-pill.offline .status-dot {
+      background: #dc2626;
+    }
 
     button {
-      background: var(--primary);
-      color: #fff;
-      border: none;
-      padding: 8px 14px;
-      border-radius: 6px;
-      font-size: 0.875rem;
-      font-weight: 500;
       cursor: pointer;
+      font: inherit;
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      transition: background 0.15s, border-color 0.15s;
     }
 
-    button:hover { background: var(--primary-hover); }
-
-    .toggle-label {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.85rem;
-      color: var(--muted);
-      cursor: pointer;
-      user-select: none;
+    button:hover {
+      background: var(--surface-alt);
+      border-color: #cbd5e1;
     }
 
-    .stats {
+    /* Cards de resumo no topo */
+    .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 14px;
       margin-bottom: 20px;
     }
 
-    .stat-card {
-      background: var(--card);
+    .kpi-card {
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 14px 16px;
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
     }
 
-    .stat-label {
+    .kpi-label {
       font-size: 0.78rem;
-      color: var(--muted);
+      font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 0.03em;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 6px;
     }
 
-    .stat-value { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
+    .kpi-value {
+      font-size: 1.65rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }
 
-    .toolbar {
+    .kpi-sub {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    /* Painéis */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+      overflow: hidden;
+    }
+
+    .panel-header {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 14px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-alt);
     }
 
-    input[type="text"], select {
-      background: var(--card);
+    .panel-header h2 {
+      font-size: 0.98rem;
+      font-weight: 700;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .filter-group {
+      display: inline-flex;
+      background: var(--bg);
+      padding: 3px;
+      border-radius: 8px;
       border: 1px solid var(--border);
+    }
+
+    .filter-btn {
+      border: none;
+      background: transparent;
+      padding: 4px 10px;
+      font-size: 0.8rem;
       border-radius: 6px;
-      padding: 8px 12px;
-      font-size: 0.875rem;
+      color: var(--text-muted);
+    }
+
+    .filter-btn.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    select {
+      font: inherit;
+      font-size: 0.82rem;
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
       color: var(--text);
     }
 
-    input[type="text"] { flex: 1; min-width: 220px; }
+    /* Fila ativa */
+    .queue-body {
+      padding: 14px 18px;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
 
-    .table-wrap {
-      background: var(--card);
-      border: 1px solid var(--border);
+    .queue-list {
+      list-style: none;
+      display: grid;
+      gap: 8px;
+    }
+
+    .queue-item {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
       border-radius: 8px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: var(--text);
+    }
+
+    /* Tabela */
+    .table-wrap {
       overflow-x: auto;
     }
 
-    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
-
-    th, td {
-      text-align: left;
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.875rem;
     }
 
     th {
-      background: #f9fafb;
-      font-weight: 600;
-      color: var(--muted);
-      font-size: 0.78rem;
+      text-align: left;
+      font-size: 0.76rem;
+      font-weight: 700;
       text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
     }
 
-    tr:last-child td { border-bottom: none; }
-    tr:hover td { background: #f9fafb; }
+    td {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
 
-    .badge {
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: #f8fafc;
+    }
+
+    /* Etiquetas de protocolo */
+    .badge-proto {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+
+    .badge-ipp {
+      background: var(--ipp-bg);
+      color: var(--ipp-text);
+      border: 1px solid var(--ipp-border);
+    }
+
+    .badge-tcp {
+      background: var(--tcp-bg);
+      color: var(--tcp-text);
+      border: 1px solid var(--tcp-border);
+    }
+
+    .doc-title {
+      font-weight: 500;
+      max-width: 360px;
+      word-break: break-word;
+    }
+
+    .doc-muted {
+      color: var(--text-muted);
+      font-style: italic;
+      font-weight: 400;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.81rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .num {
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .status-tag {
       display: inline-block;
       padding: 2px 8px;
       border-radius: 999px;
-      font-size: 0.75rem;
+      font-size: 0.76rem;
       font-weight: 600;
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      white-space: nowrap;
     }
 
-    .badge-ok { background: var(--green-bg); color: var(--green-text); }
-    .badge-active { background: var(--amber-bg); color: var(--amber-text); }
+    .empty-row {
+      text-align: center;
+      color: var(--text-muted);
+      padding: 28px 16px;
+    }
 
-    .empty { text-align: center; padding: 36px; color: var(--muted); }
-
-    .doc-name {
-      max-width: 340px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      font-weight: 500;
+    footer {
+      text-align: right;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 8px;
     }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <div>
-        <h1>Histórico de Impressões</h1>
-        <div class="subtitle" id="info-impressora">Conectando à API...</div>
+      <div class="title-group">
+        <h1>Monitor de Impressão da Rede</h1>
+        <p id="printer-name">Carregando impressora...</p>
       </div>
-      <div class="actions">
-        <label class="toggle-label">
-          <input type="checkbox" id="auto-refresh" checked />
-          Atualizar a cada 5s
-        </label>
-        <button onclick="carregarDados()">Atualizar agora</button>
+      <div class="header-actions">
+        <span id="status-pill" class="status-pill">
+          <span class="status-dot"></span>
+          <span id="status-text">Verificando...</span>
+        </span>
+        <button type="button" id="btn-refresh">Atualizar agora</button>
       </div>
     </header>
 
-    <div class="stats">
-      <div class="stat-card">
-        <div class="stat-label">Registros Exibidos</div>
-        <div class="stat-value" id="stat-total">0</div>
+    <!-- Cards de Resumo no Topo -->
+    <section class="kpi-grid" aria-label="Resumo da impressora">
+      <div class="kpi-card">
+        <div class="kpi-label">Contador Físico Total</div>
+        <div class="kpi-value" id="kpi-contador">—</div>
+        <div class="kpi-sub">Leitura direta do motor (SNMP)</div>
       </div>
-      <div class="stat-card">
-        <div class="stat-label">Páginas (na lista)</div>
-        <div class="stat-value" id="stat-paginas">0</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Imprimindo Agora</div>
-        <div class="stat-value" id="stat-fila">0</div>
-      </div>
-    </div>
 
-    <div class="toolbar">
-      <input type="text" id="filtro" placeholder="Filtrar por documento ou usuário..." oninput="renderizarTabela()" />
-      <select id="limite" onchange="carregarDados()">
-        <option value="10">Últimas 10</option>
-        <option value="25" selected>Últimas 25</option>
-        <option value="50">Últimas 50</option>
-        <option value="100">Últimas 100</option>
-      </select>
-    </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Páginas via IPP (Identificadas)</div>
+        <div class="kpi-value" id="kpi-ipp" style="color: var(--ipp-text);">0</div>
+        <div class="kpi-sub">Com título do documento e usuário</div>
+      </div>
 
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Data / Hora</th>
-            <th>Documento</th>
-            <th>Usuário</th>
-            <th>Páginas</th>
-            <th>Tamanho</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody id="tabela-corpo">
-          <tr><td colspan="6" class="empty">Carregando registros...</td></tr>
-        </tbody>
-      </table>
-    </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Páginas via TCP/9100 (Diretas)</div>
+        <div class="kpi-value" id="kpi-tcp" style="color: var(--tcp-text);">0</div>
+        <div class="kpi-sub">Envio IP:Porta sem metadados IPP</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label">Fila Ativa IPP</div>
+        <div class="kpi-value" id="kpi-fila">0</div>
+        <div class="kpi-sub" id="kpi-fila-sub">Aguardando trabalhos</div>
+      </div>
+    </section>
+
+    <!-- Fila Ativa -->
+    <section class="panel" aria-label="Fila ativa">
+      <div class="panel-header">
+        <h2>Fila de Impressão Ativa (IPP)</h2>
+      </div>
+      <div class="queue-body" id="queue-container">
+        Nenhum trabalho em andamento na fila IPP.
+      </div>
+    </section>
+
+    <!-- Histórico -->
+    <section class="panel" aria-label="Histórico de impressões">
+      <div class="panel-header">
+        <h2>Histórico de Impressões</h2>
+        <div class="controls">
+          <div class="filter-group" role="group" aria-label="Filtrar por protocolo">
+            <button type="button" class="filter-btn active" data-proto="TODOS">Todos</button>
+            <button type="button" class="filter-btn" data-proto="IPP">IPP</button>
+            <button type="button" class="filter-btn" data-proto="TCP/9100">TCP/9100</button>
+          </div>
+          <label for="select-limite" style="font-size: 0.82rem; color: var(--text-muted);">Exibir:</label>
+          <select id="select-limite">
+            <option value="10">10 últimos</option>
+            <option value="25" selected>25 últimos</option>
+            <option value="50">50 últimos</option>
+            <option value="100">100 últimos</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Data / Hora</th>
+              <th>Protocolo</th>
+              <th>ID</th>
+              <th>Documento</th>
+              <th>Usuário / Origem</th>
+              <th>Folhas</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="history-body">
+            <tr>
+              <td colspan="7" class="empty-row">Carregando histórico...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer id="last-updated">Atualização automática a cada 3 segundos</footer>
   </div>
 
   <script>
-    let trabalhosCache = [];
+    const fmtNumero = new Intl.NumberFormat("pt-BR");
+    let filtroProtocolo = "TODOS";
+    let ultimosTrabalhos = [];
 
-    function escaparHtml(texto) {
-      const div = document.createElement("div");
-      div.textContent = texto ?? "";
-      return div.innerHTML;
+    const STATUS_TRADUCAO = {
+      pending: "Na fila",
+      "pending-held": "Retido",
+      processing: "Imprimindo",
+      "processing-stopped": "Pausado",
+      canceled: "Cancelado",
+      aborted: "Abortado",
+      completed: "Concluído",
+    };
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
     }
 
-    function formatarData(isoString) {
-      if (!isoString) return "—";
-      const data = new Date(isoString);
-      if (isNaN(data)) return escaparHtml(isoString);
-      return data.toLocaleString("pt-BR");
+    function formatarDataHora(iso) {
+      if (!iso) return "—";
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return escapeHtml(iso);
+      return d.toLocaleString("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
     }
 
-    function formatarTamanho(kb) {
-      if (!kb) return "—";
-      if (kb >= 1024) return `${(kb / 1024).toFixed(1)} MB`;
-      return `${kb} KB`;
+    function detectarProtocolo(job) {
+      if (job.protocolo) return job.protocolo;
+      const id = String(job.id_trabalho || "");
+      if (id.startsWith("TCP-") || id.startsWith("raw-")) return "TCP/9100";
+      return "IPP";
     }
 
     function renderizarTabela() {
-      const termo = document.getElementById("filtro").value.trim().toLowerCase();
-      const tbody = document.getElementById("tabela-corpo");
-
-      const filtrados = trabalhosCache.filter((t) => {
-        const doc = (t.documento || "").toLowerCase();
-        const usr = (t.usuario || "").toLowerCase();
-        return doc.includes(termo) || usr.includes(termo);
+      const tbody = document.getElementById("history-body");
+      const filtrados = ultimosTrabalhos.filter((job) => {
+        if (filtroProtocolo === "TODOS") return true;
+        return detectarProtocolo(job) === filtroProtocolo;
       });
 
-      const totalPaginas = filtrados.reduce((acc, t) => acc + (Number(t.paginas_impressas) || 0), 0);
-      document.getElementById("stat-total").textContent = filtrados.length;
-      document.getElementById("stat-paginas").textContent = totalPaginas;
-
-      if (filtrados.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="empty">Nenhuma impressão encontrada.</td></tr>`;
+      if (!filtrados.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="empty-row">Nenhum registro encontrado para o filtro selecionado.</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = filtrados.map((t) => {
-        const concluido = t.status === "completed";
-        const badgeClass = concluido ? "badge-ok" : "badge-active";
-        const statusTexto = concluido ? "Concluído" : escaparHtml(t.status || "—");
+      tbody.innerHTML = filtrados
+        .map((job) => {
+          const proto = detectarProtocolo(job);
+          const isTcp = proto === "TCP/9100";
+          const badgeClass = isTcp ? "badge-proto badge-tcp" : "badge-proto badge-ipp";
+          const docClass = isTcp ? "doc-title doc-muted" : "doc-title";
+          const statusLabel = STATUS_TRADUCAO[job.status] || job.status || "Concluído";
 
-        return `
-          <tr>
-            <td>${formatarData(t.registrado_em)}</td>
-            <td class="doc-name" title="${escaparHtml(t.documento)}">${escaparHtml(t.documento || "Sem nome")}</td>
-            <td>${escaparHtml(t.usuario || "—")}</td>
-            <td>${Number(t.paginas_impressas) || 0}</td>
-            <td>${formatarTamanho(t.tamanho_kb)}</td>
-            <td><span class="badge ${badgeClass}">${statusTexto}</span></td>
-          </tr>
-        `;
-      }).join("");
+          return `
+            <tr>
+              <td class="mono">${formatarDataHora(job.registrado_em)}</td>
+              <td><span class="${badgeClass}">${escapeHtml(proto)}</span></td>
+              <td class="mono">${escapeHtml(job.id_trabalho || "—")}</td>
+              <td class="${docClass}">${escapeHtml(job.documento || "Sem título")}</td>
+              <td>${escapeHtml(job.usuario || "—")}</td>
+              <td class="num">${fmtNumero.format(Number(job.paginas_impressas || 0))}</td>
+              <td><span class="status-tag">${escapeHtml(statusLabel)}</span></td>
+            </tr>
+          `;
+        })
+        .join("");
     }
 
-    async function carregarDados() {
-      const limite = document.getElementById("limite").value;
-      const infoEl = document.getElementById("info-impressora");
+    async function atualizarDados() {
+      const limite = document.getElementById("select-limite").value;
 
       try {
-        const [respHist, respFila] = await Promise.all([
-          fetch(`/historico-rede?limite=${limite}`),
-          fetch(`/fila-rede`)
+        const [resHist, resFila] = await Promise.all([
+          fetch(`/historico-rede?limite=${encodeURIComponent(limite)}`),
+          fetch("/fila-rede"),
         ]);
 
-        const dadosHist = await respHist.json();
-        const dadosFila = await respFila.json();
-        const horaAtual = new Date().toLocaleTimeString("pt-BR");
+        const hist = await resHist.json();
+        const fila = await resFila.json();
 
-        if (dadosFila.online === false) {
-          infoEl.innerHTML = `
-            <span class="status-pill status-offline">Offline</span>
-            <span>${escaparHtml(dadosHist.impressora)} • ${escaparHtml(dadosFila.erro)} (${horaAtual})</span>
-          `;
+        document.getElementById("printer-name").textContent =
+          hist.impressora || fila.impressora || "Impressora de Rede";
+
+        // Status Online / Offline
+        const pill = document.getElementById("status-pill");
+        const statusText = document.getElementById("status-text");
+        if (fila.online) {
+          pill.className = "status-pill online";
+          statusText.textContent = "Online";
         } else {
-          infoEl.innerHTML = `
-            <span class="status-pill status-online">Online</span>
-            <span>${escaparHtml(dadosHist.impressora)} • Atualizado às ${horaAtual}</span>
-          `;
+          pill.className = "status-pill offline";
+          statusText.textContent = "Offline";
         }
 
-        document.getElementById("stat-fila").textContent = dadosFila.quantidade_na_fila ?? 0;
+        // KPIs do topo
+        const kpiContador = document.getElementById("kpi-contador");
+        if (typeof hist.contador_fisico_total === "number") {
+          kpiContador.textContent = fmtNumero.format(hist.contador_fisico_total);
+        } else {
+          kpiContador.textContent = "Indisponível";
+        }
 
-        trabalhosCache = dadosHist.trabalhos || [];
+        const resumo = hist.resumo || {};
+        document.getElementById("kpi-ipp").textContent = fmtNumero.format(
+          Number(resumo.paginas_ipp || 0)
+        );
+        document.getElementById("kpi-tcp").textContent = fmtNumero.format(
+          Number(resumo.paginas_tcp_9100 || 0)
+        );
+
+        const qtdFila = Number(fila.quantidade_na_fila || 0);
+        document.getElementById("kpi-fila").textContent = fmtNumero.format(qtdFila);
+        document.getElementById("kpi-fila-sub").textContent = fila.online
+          ? qtdFila === 0
+            ? "Nenhum trabalho pendente"
+            : `${qtdFila} trabalho(s) em andamento`
+          : fila.erro || "Sem comunicação com a impressora";
+
+        // Fila Ativa
+        const queueContainer = document.getElementById("queue-container");
+        if (Array.isArray(fila.trabalhos) && fila.trabalhos.length > 0) {
+          queueContainer.innerHTML = `<ul class="queue-list">${fila.trabalhos
+            .map(
+              (t) => `
+              <li class="queue-item">
+                <div>
+                  <span class="badge-proto badge-ipp">IPP</span>
+                  <strong style="margin-left: 6px;">${escapeHtml(t.documento || "Sem título")}</strong>
+                  <span style="color: var(--text-muted); margin-left: 6px;">(${escapeHtml(t.usuario || "Usuário")})</span>
+                </div>
+                <span class="status-tag">${escapeHtml(STATUS_TRADUCAO[t.status] || t.status)}</span>
+              </li>`
+            )
+            .join("")}</ul>`;
+        } else {
+          queueContainer.textContent = "Nenhum trabalho em andamento na fila IPP.";
+        }
+
+        // Histórico
+        ultimosTrabalhos = Array.isArray(hist.trabalhos) ? hist.trabalhos : [];
         renderizarTabela();
+
+        const agora = new Date().toLocaleTimeString("pt-BR");
+        document.getElementById("last-updated").textContent =
+          `Última verificação às ${agora} (atualização automática a cada 3s)`;
       } catch (err) {
-        infoEl.innerHTML = `<span class="status-pill status-offline">Erro</span><span>Falha ao conectar com a API local.</span>`;
+        const pill = document.getElementById("status-pill");
+        pill.className = "status-pill offline";
+        document.getElementById("status-text").textContent = "API indisponível";
       }
     }
 
-    carregarDados();
-    setInterval(() => {
-      if (document.getElementById("auto-refresh").checked) {
-        carregarDados();
-      }
-    }, 5000);
+    document.querySelectorAll(".filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        filtroProtocolo = btn.dataset.proto;
+        renderizarTabela();
+      });
+    });
+
+    document.getElementById("select-limite").addEventListener("change", atualizarDados);
+    document.getElementById("btn-refresh").addEventListener("click", atualizarDados);
+
+    atualizarDados();
+    setInterval(atualizarDados, 3000);
   </script>
 </body>
 </html>
